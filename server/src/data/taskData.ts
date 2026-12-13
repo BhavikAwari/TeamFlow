@@ -59,3 +59,103 @@ const tasks: Task[] = [
 export const findTasksByProjectID = async (projectId: string) => {
   return tasks.filter((task) => task.projectId === projectId)
 }
+
+export const createTask = async({
+  projectId,
+  title,
+  description,
+  status,
+  priority,
+  assigneeId,
+  reporterId,
+  dueDate,
+  position,
+} : {
+  projectId: string
+  title: string
+  description?: string
+  status: Task['status']
+  priority: Task['priority']
+  assigneeId?: string
+  reporterId?: string
+  dueDate?: string
+  position?: number
+}) => {
+  const now = new Date().toISOString()
+
+  const task : Task = {
+    id :`t${Date.now()}`,
+    projectId,
+    title,
+    status,
+    priority,
+    createdAt: now,
+    updatedAt: now,
+    position: position ?? (
+      tasks.filter((task) => task.projectId === projectId).length+1
+    ),
+    ...(description !== undefined && {description}),
+    ...(assigneeId !== undefined && {assigneeId}),
+    ...(reporterId !== undefined && {reporterId}),
+    ...(dueDate !== undefined && {dueDate}),
+  }
+
+  tasks.push(task)
+
+  return task
+}
+
+export const updateTaskByID = async (
+  taskId: string,
+  updates: Partial<
+    Pick<
+      Task,
+      | 'title'
+      | 'description'
+      | 'status'
+      | 'priority'
+      | 'assigneeId'
+      | 'reporterId'
+      | 'dueDate'
+      | 'position'
+    >
+  >,
+) => {
+  const taskIndex = tasks.findIndex((task) => task.id === taskId)
+
+  if (taskIndex === -1) {
+    return undefined
+  }
+
+  const existingTask = tasks[taskIndex]
+
+  if (!existingTask) {
+    return undefined
+  }
+
+  const updatedTask: Task = {
+    ...existingTask,
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  }
+
+  tasks[taskIndex] = updatedTask
+
+  return updatedTask
+}
+
+export const deleteTaskByID = async (taskId: string) => {
+  const taskIndex = tasks.findIndex((task) => task.id === taskId)
+
+  if (taskIndex === -1) {
+    return undefined
+  }
+
+  const deletedTask = tasks.splice(taskIndex, 1)
+
+  return deletedTask[0]
+}
+
+export const findTaskByID = async (taskId: string) => {
+  return tasks.find((task) => task.id === taskId)
+}

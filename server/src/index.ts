@@ -3,6 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import workspaces from './routes/workspaces.js'
 import projects from './routes/projects.js'
+import tasks from './routes/task.js'
+import comments from './routes/comments.js'
 import errorHandler from './middleware/errorHandler.js';
 
 
@@ -13,7 +15,8 @@ app.use(express.json())
 
 app.use('/api', workspaces)
 app.use('/api', projects)
-
+app.use('/api',tasks)
+app.use('/api',comments)
 
 app.get('/api/health', (_req, res) => {
     res.json({
