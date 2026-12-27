@@ -1,4 +1,3 @@
-
 import type { RequestHandler } from 'express'
 
 import {
@@ -60,10 +59,7 @@ export const create: RequestHandler = async (req, res, next) => {
 
     const {
       name,
-      description,
       status,
-      startDate,
-      deadline,
       memberIds,
     } = req.body
 
@@ -102,12 +98,9 @@ export const create: RequestHandler = async (req, res, next) => {
 
     const project = await createProject({
       workspaceId,
-      name: name.trim(),
-      description,
+      name,
       status,
-      startDate,
-      deadline,
-      memberIds: memberIds ?? [],
+      memberIds,
     })
 
     if (!project) {
