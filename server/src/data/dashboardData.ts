@@ -14,6 +14,6 @@ const dashboardData: DashboardData = {
   overdueTasks: 0,
 }
 
-export const findDashboardData = async (workspaceId: string) => {
+export const findDashboardData = async (_workspaceId: string) => {
   return dashboardData
 }

@@ -1,133 +1,206 @@
 
-import { findWorkspaceByID } from './workspaceData.js'
+import prisma from '../db.js'
 
-type Project = {
+type ProjectStatus =
+  | 'planning'
+  | 'active'
+  | 'on_hold'
+  | 'completed'
+  | 'archived'
+
+// Convert a Prisma project into the API shape expected by the frontend
+const formatProject = (project: {
   id: string
   workspaceId: string
   name: string
-  key?: string
-  description?: string
-  status: 'planning' | 'active' | 'on_hold' | 'completed' | 'archived'
-  startDate?: string
-  deadline?: string
-  memberIds: string[]
-  progress?: number
-  createdAt: string
-  updatedAt: string
+  status: string
+  createdAt: Date
+  updatedAt: Date
+  members: { workspaceMemberId: string }[]
+}) => {
+  return {
+    id: project.id,
+    workspaceId: project.workspaceId,
+    name: project.name,
+    status: project.status,
+    memberIds: project.members.map(
+      (member) => member.workspaceMemberId
+    ),
+    createdAt: project.createdAt.toISOString(),
+    updatedAt: project.updatedAt.toISOString(),
+  }
 }
 
-const projects: Project[] = [
-  {
-    id: 'p1',
-    workspaceId: 'w1',
-    name: 'Website Redesign',
-    key: 'WEB',
-    description: 'Redesign the company website',
-    status: 'active',
-    startDate: '2026-01-05T00:00:00.000Z',
-    deadline: '2026-03-30T00:00:00.000Z',
-    memberIds: ['m1', 'm2'],
-    progress: 35,
-    createdAt: '2026-01-05T00:00:00.000Z',
-    updatedAt: '2026-01-10T00:00:00.000Z',
-  },
-  {
-    id: 'p2',
-    workspaceId: 'w1',
-    name: 'Mobile Application',
-    key: 'APP',
-    description: 'Build the TeamFlow mobile application',
-    status: 'planning',
-    memberIds: ['m1'],
-    progress: 0,
-    createdAt: '2026-01-08T00:00:00.000Z',
-    updatedAt: '2026-01-08T00:00:00.000Z',
-  },
-]
+// Find projects belonging to a workspace
+export const findProjectsByWorkspaceID = async (
+  workspaceId: string
+) => {
+  const projects = await prisma.project.findMany({
+    where: { workspaceId },
+    include: {
+      members: {
+        select: {
+          workspaceMemberId: true,
+        },
+      },
+    },
+  })
 
-// Find projects by workspace ID
-export const findProjectsByWorkspaceID = async (workspaceId: string) => {
-  return projects.filter(
-    (project) => project.workspaceId === workspaceId
-  )
+  return projects.map(formatProject)
 }
 
 // Create a project inside a workspace
 export const createProject = async ({
   workspaceId,
   name,
-  description,
   status,
-  startDate,
-  deadline,
   memberIds,
 }: {
   workspaceId: string
   name: string
-  description?: string
-  status: Project['status']
-  startDate?: string
-  deadline?: string
+  status: ProjectStatus
   memberIds: string[]
 }) => {
-  const workspace = await findWorkspaceByID(workspaceId)
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+  })
 
   if (!workspace) {
     return undefined
   }
 
-  const now = new Date().toISOString()
-
-  const project: Project = {
-    id: `p${Date.now()}`,
-    workspaceId,
-    name,
-    status,
-    memberIds,
-    progress: 0,
-    createdAt: now,
-    updatedAt: now,
-    ...(description !== undefined && { description }),
-    ...(startDate !== undefined && { startDate }),
-    ...(deadline !== undefined && { deadline }),
-  }
-
-  projects.push(project)
-
-  return project
-}
-
-export const findProjectByID = (projectId: string) => {
-  return projects.find((project) => project.id === projectId)
-}
-
-export const updateProjectByID = (
-  projectId: string,
-  updates: Partial<Omit<Project, 'id' | 'workspaceId' | 'createdAt'>>
-) => {
-  const project = projects.find((project) => project.id === projectId)
-
-  if (!project) {
-    return undefined
-  }
-
-  Object.assign(project, updates, {
-    updatedAt: new Date().toISOString(),
+  const members = await prisma.workspaceMember.findMany({
+    where: {
+      id: { in: memberIds },
+      workspaceId,
+    },
+    select: { id: true },
   })
 
-  return project
-}
-
-export const deleteProjectByID = (projectId: string) => {
-  const projectIndex = projects.findIndex(
-    (project) => project.id === projectId
-  )
-
-  if (projectIndex === -1) {
+  if (members.length !== new Set(memberIds).size) {
     return undefined
   }
 
-  const [deletedProject] = projects.splice(projectIndex, 1)
+  const project = await prisma.project.create({
+    data: {
+      workspaceId,
+      name,
+      status,
+      members: {
+        create: memberIds.map((workspaceMemberId) => ({
+          workspaceMember: {
+            connect: { id: workspaceMemberId },
+          },
+        })),
+      },
+    },
+    include: {
+      members: {
+        select: {
+          workspaceMemberId: true,
+        },
+      },
+    },
+  })
 
-  return deletedProject
+  return formatProject(project)
+}
+
+// Find one project by ID
+export const findProjectByID = async (projectId: string) => {
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    include: {
+      members: {
+        select: {
+          workspaceMemberId: true,
+        },
+      },
+    },
+  })
+
+  return project ? formatProject(project) : undefined
+}
+
+// Update a project
+export const updateProjectByID = async (
+  projectId: string,
+  updates: {
+    name?: string
+    status?: ProjectStatus
+    memberIds?: string[]
+  }
+) => {
+  const existingProject = await prisma.project.findUnique({
+    where: { id: projectId },
+  })
+
+  if (!existingProject) {
+    return undefined
+  }
+
+  if (updates.memberIds !== undefined) {
+    const members = await prisma.workspaceMember.findMany({
+      where: {
+        id: { in: updates.memberIds },
+        workspaceId: existingProject.workspaceId,
+      },
+      select: { id: true },
+    })
+
+    if (members.length !== new Set(updates.memberIds).size) {
+      return undefined
+    }
+  }
+
+  const project = await prisma.project.update({
+    where: { id: projectId },
+    data: {
+      ...(updates.name !== undefined && { name: updates.name }),
+      ...(updates.status !== undefined && { status: updates.status }),
+      ...(updates.memberIds !== undefined && {
+        members: {
+          deleteMany: {},
+          create: updates.memberIds.map((workspaceMemberId) => ({
+            workspaceMember: {
+              connect: { id: workspaceMemberId },
+            },
+          })),
+        },
+      }),
+    },
+    include: {
+      members: {
+        select: {
+          workspaceMemberId: true,
+        },
+      },
+    },
+  })
+
+  return formatProject(project)
+}
+
+// Delete a project
+export const deleteProjectByID = async (projectId: string) => {
+  const existingProject = await prisma.project.findUnique({
+    where: { id: projectId },
+  })
+
+  if (!existingProject) {
+    return undefined
+  }
+
+  const project = await prisma.project.delete({
+    where: { id: projectId },
+    include: {
+      members: {
+        select: {
+          workspaceMemberId: true,
+        },
+      },
+    },
+  })
+
+  return formatProject(project)
 }
